@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>瞳孔與聲紋：第零號夜班</title>
+<meta name="claude:search" content="第一人稱心理恐怖解謎遊戲：玩家扮演療養院地下三樓的夜班監測員，修復舊磁帶、調整濾波器、切換監視器，並在眨眼之間察覺房間的變化。手繪暗綠色調的地下監測室、防爆門與盥洗室場景，搭配類比醫療設備介面。類似夜班工作模擬與聲音解謎的恐怖冒險。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@400;700;900&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <div id="game">
+    <canvas id="scene" width="1344" height="756"></canvas>
+    <div id="vignette"></div>
+    <div id="redwash"></div>
+    <div id="hotlabel" hidden></div>
+    <div id="navs"></div>
+
+    <!-- HUD -->
+    <div id="hud" hidden>
+      <div class="hud-tl">
+        <div id="clock">00:00</div>
+        <div id="sigline">B3 監測室 · 訊號 <span id="sig">良好</span></div>
+      </div>
+      <div class="hud-tr">
+        <div class="meter" id="eyeMeter">
+          <svg viewBox="0 0 40 20" class="eyeico" aria-hidden="true"><path d="M2 10 Q20 -4 38 10 Q20 24 2 10Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="20" cy="10" r="4.5" fill="currentColor"/></svg>
+          <div class="bar"><i id="dryBar"></i></div>
+          <span id="dryTxt">20%</span>
+        </div>
+        <div class="meter" id="o2Meter" hidden><b>O₂</b><div class="bar"><i id="o2Bar"></i></div><span id="o2Txt">100%</span></div>
+        <div class="meter" id="noiseMeter" hidden><b>噪音</b><div class="bar"><i id="noiseBar"></i></div><span id="noiseTxt">安靜</span></div>
+        <div class="meter" id="hrMeter" hidden><b>心率</b><span id="hrTxt">--</span></div>
+      </div>
+      <div class="hud-bl">
+        <div id="objective"><small>目前工作</small><span id="objTxt">—</span></div>
+        <div id="tapeStatus">磁帶：未載入</div>
+      </div>
+      <div id="blinkHint">眨眼 <kbd>Space</kbd><span class="tonly">點右下「眨眼」</span></div>
+      <div id="keyhints">[E] 互動　[Space] 眨眼　[C] 監視器　[Tab] 工作紀錄　[Esc] 暫停</div>
+    </div>
+
+    <div id="touch" aria-label="觸控操作">
+      <div class="tc-top"><button id="tcCam">監視器</button><button id="tcLog">紀錄</button><button id="tcPause">暫停</button></div>
+      <div id="tcPad"><button id="tcFwd" aria-label="前進">▲</button><button id="tcBack" aria-label="後退">▼</button></div>
+      <div id="tcMods"><button id="tcRun">快跑</button><button id="tcCrouch">蹲低</button><button id="tcLook">回頭</button></div>
+      <button id="tcAct" hidden>互動</button>
+      <button id="tcBlink">眨眼</button>
+    </div>
+    <div id="toast" hidden></div>
+    <div id="bigtext" hidden></div>
+    <div id="subs"></div>
+
+    <div id="preview" hidden><canvas id="pvCanvas" width="200" height="150"></canvas><span>PREVIEW · CH-?</span></div>
+
+    <!-- Workstation -->
+    <div id="ws" class="panel" hidden>
+      <div class="ws-head">
+        <div><b>聲紋修復工作站</b> <span class="dim">SK-98 類比介面</span></div>
+        <div id="wsTape" class="tapelabel">未載入磁帶</div>
+        <button class="x" data-close="ws" aria-label="關閉">關閉 [E]</button>
+      </div>
+      <div class="ws-body">
+        <aside class="ws-inbox">
+          <h4>收件匣</h4>
+          <ul id="inbox"></ul>
+          <div class="ws-task"><h4>任務目標</h4><p id="wsGoal">—</p></div>
+        </aside>
+        <section class="ws-main">
+          <canvas id="wave" width="760" height="150"></canvas>
+          <canvas id="spec" width="760" height="170"></canvas>
+          <div class="transport">
+            <button id="bPlay">▶ 播放</button>
+            <button id="bPause">❚❚ 暫停</button>
+            <button id="bStop">■ 停止</button>
+            <span class="sep"></span>
+            <button id="bMark">標記</button>
+            <button id="bAnalyze">分析</button>
+            <button id="bSave">儲存</button>
+            <span id="wsTime">00:00</span>
+          </div>
+          <div id="wsQuiz" hidden></div>
+          <div id="wsLog"></div>
+        </section>
+        <aside class="ws-knobs" id="knobs"></aside>
+      </div>
+    </div>
+
+    <!-- CCTV -->
+    <div id="cctv" class="panel" hidden>
+      <div class="cc-head">
+        <b>閉路監視系統</b>
+        <div id="camTabs"></div>
+        <span class="dim konly">滾輪縮放 · 1–4 切換</span><button class="x zbtn" id="zIn" aria-label="放大">＋</button><button class="x zbtn" id="zOut" aria-label="縮小">－</button>
+        <button class="x" data-close="cctv" aria-label="關閉">關閉 [C]</button>
+      </div>
+      <div class="cc-body"><canvas id="camCanvas" width="1024" height="576"></canvas></div>
+    </div>
+
+    <!-- Valve -->
+    <div id="valve" class="panel" hidden>
+      <div class="cc-head"><b>東側控制閥門 V-3</b><span class="dim">按住並沿順時針拖曳轉動手輪</span><button class="x" data-close="valve">離開 [E]</button></div>
+      <div class="vbody"><canvas id="valveCanvas" width="520" height="420"></canvas><p id="valveTxt">壓力：0%</p></div>
+    </div>
+
+    <!-- Document reader -->
+    <div id="doc" hidden>
+      <article id="docPaper"><h3 id="docTitle"></h3><div id="docBody"></div><button class="x" data-close="doc">放下 [E]</button></article>
+    </div>
+
+    <!-- Choice -->
+    <div id="choice" hidden><p id="choiceQ"></p><div id="choiceBtns"></div></div>
+
+    <!-- Log -->
+    <div id="log" class="panel" hidden>
+      <div class="cc-head"><b>工作紀錄</b><button class="x" data-close="log">關閉 [Tab]</button></div>
+      <div id="logBody"></div>
+    </div>
+
+    <!-- Pause / settings -->
+    <div id="pause" hidden>
+      <div class="menu">
+        <h2>暫停</h2>
+        <button id="pResume">繼續值班</button>
+        <button id="pSettings">設定與無障礙</button>
+        <button id="pLog">工作紀錄</button>
+        <button id="pLoad">讀取最近的自動存檔</button>
+        <button id="pFull">全螢幕</button>
+        <button id="pTitle">回到標題</button>
+      </div>
+    </div>
+    <div id="settings" hidden>
+      <div class="menu wide">
+        <h2>設定與無障礙</h2>
+        <div id="setForm"></div>
+        <button id="setClose">完成</button>
+      </div>
+    </div>
+
+    <!-- Eyelids -->
+    <div id="lidT" class="lid"></div><div id="lidB" class="lid"></div>
+    <div id="fade"></div>
+
+    <!-- Title -->
+    <div id="title">
+      <div class="tt">
+        <p class="pre">Retina &amp; Waveform: Shift 00</p>
+        <h1>瞳孔與聲紋<span>第零號夜班</span></h1>
+        <p class="tag">你所看見的，不一定存在。<br>你所聽見的，可能正在發生。<br>而你所相信的自己，可能早就不在這裡了。</p>
+        <div class="tbtns">
+          <button id="tNew">開始夜班</button>
+          <button id="tCont" hidden>繼續（自動存檔）</button>
+          <button id="tSet">設定</button>
+          <button id="tFull" class="tonly">全螢幕</button>
+        </div>
+        <div id="diffPick">
+          <label><input type="radio" name="diff" value="story"> 故事模式</label>
+          <label><input type="radio" name="diff" value="standard" checked> 標準模式</label>
+          <label><input type="radio" name="diff" value="hard"> 困難模式</label>
+        </div>
+        <p class="note tonly">手機請橫放遊玩，並關閉靜音模式。點擊畫面中閃爍的圓點互動。</p>
+        <p class="note">建議配戴耳機遊玩 · 約 30–45 分鐘 · 含閃爍與驚嚇內容，可於設定中調整</p>
+      </div>
+    </div>
+
+    <div id="rotate"><div><p>請將手機<b>橫放</b>以遊玩</p><p class="dim">本遊戲為 16:9 橫向畫面</p><button id="rotOk">仍要直向遊玩</button></div></div>
+    <!-- Ending -->
+    <div id="ending" hidden></div>
+  </div>
+</div>
+<input type="file" id="voFiles" accept="audio/*,.wav,.mp3,.m4a,.ogg" multiple hidden>
+<script src="js/lines.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
