@@ -30,6 +30,8 @@ function applySet() {
   AU.setVolumes({ master: SET.master / 100, voice: SET.voice / 100, sfx: SET.sfx / 100, amb: SET.amb / 100 });
   AU.setTTS(SET.tts);
   document.body.classList.toggle('touch', isTouch());
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  document.body.classList.toggle('iosBrowser', ios && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches && !matchMedia('(display-mode: fullscreen)').matches);
 }
 
 /* ================= 觸控 ================= */
