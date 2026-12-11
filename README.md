@@ -2,7 +2,7 @@
 
 在瀏覽器裡玩的心理恐怖解謎遊戲。建議戴耳機、手機請橫向遊玩。
 
-- 遊玩：開啟 GitHub Pages 網址（`index.html`）
+- 遊玩：https://lingringcm-gif.github.io/game/
 - 配音腳本：`script.html`
 - 真人配音：把錄音檔放進 `voice/`（檔名＝台詞編號，如 `W01.wav`），並把檔名加進 `voice/manifest.json`
 
