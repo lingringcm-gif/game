@@ -9,7 +9,8 @@ function enter(s) {
   S = s; D = s.data; PIECE = Object.fromEntries(D.pieces.map(p => [p.id, p])); PROP = Object.fromEntries(D.props.map(p => [p.name, p])); ({ areas: AREAS, rooms: ROOMS, roster: ROSTER, items: ITEMS, kin: KIN } = s); AIM = ITEMS.filter(t => t[2]);
   BASE = new Uint16Array(256); for (const p of D.pieces) BASE[p.id] = p.y; for (let i = 120; i < 124; i++) BASE[i] = 0;
   for (const p of D.pieces) if (p.name === 'rail') BASE[p.id] = 0; // 石階扶手在階梯後側，永遠不擋人
-  LOW = {}; for (const p of D.pieces) if (p.id < 100) { // 每個物件每一直行的下緣
+  BASE[99] = 1060; // 下緣補的樹，擋在所有人前面
+  LOW = { 99: () => SH }; for (const p of D.pieces) if (p.id < 100) { // 每個物件每一直行的下緣
     const [a, b, c, d] = p.box, x0 = Math.max(0, a | 0), l = []; for (let x = x0; x < Math.min(SW, c + 1); x++) { let y = Math.min(SH - 1, d + 1 | 0); while (y >= b && idAt(x, y) !== p.id) y--; l.push(y < b ? -1 : y); }
     LOW[p.id] = x => { let m = -1; for (let q = 0; q < l.length && m < 0; q++) for (const i of [x - x0 - q | 0, x - x0 + q | 0]) for (let j = i - 5; j <= i + 5; j++) if (l[j] > m) m = l[j]; return m; };
   }
@@ -123,7 +124,7 @@ function setup(l, sd) {
 const world = $('world'), fx = $('fx'), g = fx.getContext('2d'); let vw = 1, vh = 1, dpr = 1, cap = 3, Z = 1, cam = { x: 0, y: 0 }, goal = null, vel = { x: 0, y: 0 }, mouse = { x: .5, y: .5, sx: 768, sy: 600, on: false }, tilt = { x: 0, y: 0 };
 const zmin = () => Math.max(vw / (SW - 24), vh / (SH - 20)), zmax = () => Math.max(3.4, zmin() * 2);
 function size() { vw = world.clientWidth || innerWidth; vh = world.clientHeight || innerHeight; dpr = Math.min(devicePixelRatio || 1, cap); for (const c of [world, fx]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); } Z = clamp(Z, zmin(), zmax()); pads(); keep(); }
-let pad = [0, 0]; const keep = () => { cam.x = clamp(cam.x, 12, SW - 12 - vw / Z); cam.y = clamp(cam.y, 10 - pad[0] / Z, SH - 10 - (vh - pad[1]) / Z); };
+let pad = [0, 0]; const keep = () => { cam.x = clamp(cam.x, 12, SW - 12 - vw / Z); cam.y = clamp(cam.y, 10 - Math.min(pad[0] / Z, 262), SH - 10 - vh / Z + Math.min(pad[1] / Z, 165)); };
 function pads() { const low = e => { const r = $(e).getBoundingClientRect(); return r.width ? r : null; }, n = document.querySelector('nav').getBoundingClientRect(), l = low('list'), f = low('floors'); pad = mode === 'play' && l ? [Math.max(l.bottom, n.bottom) + 8, f && f.top > vh / 2 && f.bottom > vh - 40 ? vh - f.top + 8 : 0] : [0, 0]; } // 介面蓋住的高度：地圖可以多拉這一段，邊緣的人才看得到
 const off = () => [tilt.x, tilt.y], dep = y => y / 1050 - .5;
 const toScr = (x, y, by) => { const o = off(), d = dep(by); return [(x + o[0] * d - cam.x) * Z, (y + o[1] * d - cam.y) * Z]; }, toSc = (sx, sy) => { const p = [sx / Z + cam.x, sy / Z + cam.y], o = off(), d = dep(clamp(p[1], 0, 1050)); return [p[0] - o[0] * d, p[1] - o[1] * d]; };
@@ -313,7 +314,7 @@ function overlay(dt, n) {
 const saved = () => mode === 'play' && !won ? { v: 8, lv, seed, time, hints, t: targets.map(t => !!t.found), s: stars.map(s => !!s.found), d: doorTo, p: spotTo } : {};
 function snap() { if (!window.claude) store.set('seek-save', saved()); try { window.claude?.hot?.snapshot(saved); } catch { } } // 不在 claude.ai 時存在瀏覽器裡，下次打開接著玩
 addEventListener('visibilitychange', () => { if (document.hidden && mode !== 'load') snap(); }); addEventListener('pagehide', () => { if (mode !== 'load') snap(); });
-const FILES = ['scene.webp', 'night.webp', 'map.png', 'chars.webp', 'front.webp', 'spots.webp', 'props.webp'], packs = [], minis = [];
+const FILES = ['scene.webp', 'night.webp', 'map.png', 'chars.webp', 'front.webp', 'spots.webp', 'props.webp', 'edge.webp'], packs = [], minis = [];
 function fetchPack(sc) { // 下載一個場景的圖；失敗的下次重抓
   const p = packs[sc]; if (p) return p; const s = SCENES[sc], size = FILES.map(f => s.data.bytes[f]), sum = size.reduce((a, b) => a + b), got = FILES.map(() => 0), pack = packs[sc] = { watch: null };
   pack.blobs = Promise.all(FILES.map(async (f, i) => { const r = await fetch(s.dir + f); if (!r.ok) throw Error(f + ' ' + r.status); const parts = [], rd = r.body.getReader(); for (; ;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got[i] += value.length; pack.watch?.(Math.min(1, got.reduce((a, b) => a + b) / sum)); } return new Blob(parts, { type: f.endsWith('png') ? 'image/png' : 'image/webp' }); }));
@@ -324,11 +325,11 @@ const open1 = (blob, raw) => createImageBitmap(blob, { colorSpaceConversion: 'no
 async function loadScene(sc, tick) {
   const s = SCENES[sc], pack = fetchPack(sc); pack.watch = tick; const blobs = await pack.blobs; pack.watch = null; tick(1);
   if (sc && !sheets[0]) sheets[0] = await open1(await fetchPack(0).blobs.then(b => b[3])); // 來作客的朋友在森林那張圖集
-  const [scene, night, map, chars, front, spotImg, propImg] = await Promise.all(blobs.map((b, i) => i === 3 && sheets[sc] || open1(b, i === 2))); sheets[sc] = chars;
+  const [scene, night, map, chars, front, spotImg, propImg, edge] = await Promise.all(blobs.map((b, i) => i === 3 && sheets[sc] || open1(b, i === 2))); sheets[sc] = chars;
   { const c = mkc(3072, 2048), k = c.getContext('2d', { willReadFrequently: true }); k.drawImage(map, 0, 0); const d = k.getImageData(0, 0, 3072, 2048).data; IDM = new Uint8Array(3072 * 2048); for (let i = 0; i < IDM.length; i++) IDM[i] = d[i * 4]; WTR = new Uint8Array(SW * SH); SITE = new Uint8Array(SW * SH); for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) { const w = d[(y * 2 * 3072 + x * 2) * 4 + 1]; WTR[y * SW + x] = w > 128; if (w < 5) SITE[y * SW + x] = w; } c.width = 0; }
   mimg = minis[sc] ??= [scene, night].map(m => { const c = mkc(360, 240), k = c.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(m, 0, 0, 360, 240); return c; });
   if (s !== S || !SITES.length) enter(s); hover = 0; shake = null; parts = []; rings = [];
-  if (!Render.use(world, { scene, night, map, front, spots: spotImg, props: propImg, chars: sheets }, BASE, s)) throw Error('webgl');
+  if (!Render.use(world, { scene, night, map, front, spots: spotImg, props: propImg, edge, chars: sheets }, BASE, s)) throw Error('webgl');
 }
 Render.restored = async () => { // 場景的圖用完就放掉了，要重新解開
   const sc = SCENES.indexOf(S), keep = [hover, shake, parts, rings]; try { await loadScene(sc, () => { }); [hover, shake, parts, rings] = keep; } catch (e) { console.error(e); }
