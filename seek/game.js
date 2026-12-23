@@ -4,10 +4,15 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + 
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } } };
 const CH = Object.fromEntries([...DATA.chars, ...SNOW.chars].map(c => [c.key, c]));
 // 目前場景的東西，換場景時由 enter() 整組換掉
-let S = SCENES[0], D = S.data, PIECE = {}, BASE = new Uint16Array(256), PROP = {}, AREAS = [], ROOMS = [], SITES = [], ROSTER = [], ITEMS = [], KIN = [], ITEMKIN = [], POOL = [], AIM = [];
+let S = SCENES[0], D = S.data, PIECE = {}, BASE = new Uint16Array(256), PROP = {}, AREAS = [], ROOMS = [], SITES = [], ROSTER = [], ITEMS = [], KIN = [], ITEMKIN = [], POOL = [], AIM = [], LOW = {};
 function enter(s) {
   S = s; D = s.data; PIECE = Object.fromEntries(D.pieces.map(p => [p.id, p])); PROP = Object.fromEntries(D.props.map(p => [p.name, p])); ({ areas: AREAS, rooms: ROOMS, roster: ROSTER, items: ITEMS, kin: KIN } = s); AIM = ITEMS.filter(t => t[2]);
   BASE = new Uint16Array(256); for (const p of D.pieces) BASE[p.id] = p.y; for (let i = 120; i < 124; i++) BASE[i] = 0;
+  for (const p of D.pieces) if (p.name === 'rail') BASE[p.id] = 0; // 石階扶手在階梯後側，永遠不擋人
+  LOW = {}; for (const p of D.pieces) if (p.id < 100) { // 每個物件每一直行的下緣
+    const [a, b, c, d] = p.box, x0 = Math.max(0, a | 0), l = []; for (let x = x0; x < Math.min(SW, c + 1); x++) { let y = Math.min(SH - 1, d + 1 | 0); while (y >= b && idAt(x, y) !== p.id) y--; l.push(y < b ? -1 : y); }
+    LOW[p.id] = x => { let m = -1; for (let q = 0; q < l.length && m < 0; q++) for (const i of [x - x0 - q | 0, x - x0 + q | 0]) for (let j = i - 5; j <= i + 5; j++) if (l[j] > m) m = l[j]; return m; };
+  }
   SITES = s.sites.map(q => ({ ...q, p: D.pieces.find(p => p.name === q.p) })); const known = new Set(ITEMS.map(t => t[0])); POOL = [...D.chars.filter(c => !c.item || known.has(c.name)), ...(s.guests || []).map(k => CH[k])];
   ITEMKIN = ITEMS.map(t => POOL.filter(c => c.name === t[0]).map(c => c.key).sort((a, b) => a.length - b.length)).filter(f => f.length > 1);
 }
@@ -45,6 +50,10 @@ function visible(k, others, head) { // 沒被場景、散放物件、別人擋�
   let n = 0, v = 0; const c = k.c, x0 = k.x - c.w * (k.flip ? 1 - c.fx : c.fx), out = grp(k) === 'o', pr = out ? props.filter(p => p !== k && p.y > k.y && Math.abs(p.x - k.x) < 110 && p.y - k.y < 130) : [], ot = others ? others.filter(o => o !== k && o.y > k.y && grp(o) === grp(k) && Math.abs(o.x - k.x) < 70 && o.y - k.y < 80) : [];
   for (let y = k.y - c.h + 1; y < (head ? k.y - c.h * .45 : k.y); y += 2) for (let x = x0 + 1; x < x0 + c.w; x += 2) if (solid(k, x, y)) { n++; if (shown(k, x, y) && !pr.some(p => solid(p, x, y)) && !ot.some(o => solid(o, x, y))) v++; } return n ? v / n : 0;
 }
+function cut(k) { // 腳明明站在東西前面，卻被它切掉的比例（斜的圍籬、雪人兩側會這樣），這種位置不放
+  const c = k.c, x0 = k.x - c.w * (k.flip ? 1 - c.fx : c.fx), low = {}; let n = 0, v = 0;
+  for (let y = k.y - c.h + 1; y < k.y; y += 2) for (let x = x0 + 1; x < x0 + c.w; x += 2) if (solid(k, x, y)) { n++; const id = idAt(x, y); if (id && id < 100 && BASE[id] > k.y && k.y > (low[id] ??= LOW[id](k.x)) + 3) v++; } return n ? v / n : 0;
+}
 // 遠近：畫面越上面越遠，小屋的門只有大門的八成高，人也跟著縮小；大房子裡每層一樣大
 const far = y => clamp(lerp(.8, 1, (y - 280) / 300), .78, 1.04), sized = (c, s) => ({ ...c, w: c.w * s, h: c.h * s });
 const mk = (key, x, y, o = {}) => ({ key, c: sized(CH[key], o.room ? 1 : far(y)), x, y, flip: rnd() < .5, sx: 1, sy: 1, hop: 0, ph: rnd() * 9, ...o });
@@ -57,7 +66,7 @@ function spotIn(key, lo, hi, tgt, only) {
     const xs = A.p.map(q => q[0]), ys = A.p.map(q => q[1]), x = lerp(Math.min(...xs), Math.max(...xs), rnd()), y = lerp(Math.min(...ys), Math.max(...ys), rnd()); if (!inPoly(A.p, x, y)) continue;
     const f = idAt(x, y); if (f && outBase(f) <= y) continue; if (WTR[(y | 0) * SW + (x | 0)] && !A.deck) continue;
     if (SITES.some((s, i) => { const b = D.spots[i].box; return y < s.p.y && x > b[0] - 12 && x < b[2] + 12 && y > b[1]; })) continue; // 會被打開的房子蓋住
-    const k = mk(key, x, y, { area: A.n }), v = visible(k); if (v < lo || v > hi || (tgt && visible(k, null, true) < .5) || !fits(k)) continue; return k;
+    const k = mk(key, x, y, { area: A.n }), v = visible(k); if (v < lo || v > hi || (tgt && visible(k, null, true) < .5) || cut(k) > .03 || !fits(k)) continue; return k;
   }
 }
 function fits(k) {
@@ -78,7 +87,7 @@ function scatter(n) {
     if ([-.8, -.4, 0, .4, .8].some(q => { const X = x + q * w2, f = idAt(X, y - 2); return f && outBase(f) <= y || WTR[(y | 0) * SW + (X | 0)] || SITE[(y | 0) * SW + (X | 0)]; })) continue;
     if (props.some(o => Math.abs(o.x - x) < (o.c.w + c.w) / 2 * .85 && Math.abs(o.y - y) < 34) || SITES.some((s, i) => { const b = D.spots[i].box; return y < b[3] + 10 && x > b[0] - w2 && x < b[2] + w2 && y > b[1]; }) || Math.abs(x - 795) < 130 + w2 && y - c.h < 566 && y > 520) continue;
     if (S.keep.some(([kx, kw, up, dn]) => y > up && y - c.h < dn && Math.abs(x - kx) < kw + w2)) continue; // 別擋住水井、營火這些主角
-    if (visible(k) < .75) continue; used[name] = (used[name] || 0) + 1; props.push(k);
+    if (visible(k) < .75 || cut(k) > .03) continue; used[name] = (used[name] || 0) + 1; props.push(k);
   }
 }
 function siteSpot(key) {
