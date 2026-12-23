@@ -151,17 +151,12 @@ const KNOCK = { cottage: ['誰呀？門沒鎖喔', '請進請進！', '叩叩叩
   snowman: ['你好呀，冷不冷？', '別拿走我的胡蘿蔔'], sleigh: ['叮叮噹～', '禮物都裝好囉'], xtree: ['亮晶晶！', '星星掛在最上面'], belltower: ['噹—— 噹——'], fire: ['劈啪劈啪', '好溫暖…'] };
 const SOUND = { bush: 'leaf', tree: 'leaf', fence: 'wood', barrel: 'wood', box: 'wood', stall: 'wood', sign: 'wood', table: 'wood', chair: 'wood', post: 'wood', bed: 'leaf', cottage: 'wood', stove: 'wood', boat: 'water', well: 'water', shrine: 'bell', snowman: 'snow', sleigh: 'bell', xtree: 'bell', belltower: 'gong', fire: 'fire' };
 const DUST = { bush: 'leaf', tree: 'leaf', fence: 'leaf', stall: 'food', well: 'drop', boat: 'drop', shrine: 'star', stove: 'smoke', cottage: 'smoke', snowman: 'snow', sleigh: 'star', xtree: 'star', belltower: 'star', fire: 'fire' };
-function clue(k) {
-  const rest = targets.filter(t => !t.found); if (!rest.length) return; const t = any(rest); if (t.c.item) { if (t.room) return `${t.name}？好像在大房子的${FLOORS[t.floor]}`; if (t.site || Math.random() < .5) return `有人把${t.name}忘在${t.area}了`; const dx = t.x - k.x, dy = t.y - k.y; return `${t.name}？往${Math.abs(dx) > Math.abs(dy) ? dx < 0 ? '左邊' : '右邊' : dy < 0 ? '上面' : '下面'}找找看`; }
-  if (t.site) return `我看到${t.name}溜進${t.area}了`; if (t.room) return `${t.name}？好像進了大房子，在${FLOORS[t.floor]}`;
-  if (Math.random() < .4) return `我剛剛在${t.area}看到${t.name}`; const dx = t.x - k.x, dy = t.y - k.y; const d = Math.abs(dx) > Math.abs(dy) ? dx < 0 ? '左邊' : '右邊' : dy < 0 ? '上面' : '下面'; return `${t.name}往${d}跑走了`;
-}
 function tapPerson(k) {
   k.spin = calm ? 0 : 1; k.jump = 1; const top = k.y - k.c.h - 4, b = by(k);
   if (k.target && !k.found) return foundOne(k);
   if (k.c.item) { SFX.wood(); burst('dust', k.x, k.y, b, 5); const t = ITEMS.find(t => t[0] === k.c.name); return say(k.target ? '這個已經找到了' : k.fake ? any(['顏色不對喔', `這不是${k.fake}`]) : any([`是${t[1]}，這次不用找`, '這次不用找它']), k.x, top, b, k); }
   if (k.target) { SFX.talk(); return say(any(['被你找到啦！', '下次我會躲更好', '其他人找到了嗎？']), k.x, top, b, k); }
-  SFX.talk(); let text; if (!k.fake && !k.told && Math.random() < .2) { text = clue(k); k.told = !!text; } say(text || (k.fake ? any([`我不是${k.fake}喔`, `${k.fake}？認錯人了吧`, '看清楚啦，不是我']) : any(k.dip ? ['呼…好舒服', '泡到不想回家了', '水溫剛剛好'] : TALK[k.c.name.replace(/F$/, '')])), k.x, top, b, k);
+  SFX.talk(); say(k.fake ? any([`我不是${k.fake}喔`, `${k.fake}？認錯人了吧`, '看清楚啦，不是我']) : any(k.dip ? ['呼…好舒服', '泡到不想回家了', '水溫剛剛好'] : TALK[k.c.name.replace(/F$/, '')]), k.x, top, b, k);
 }
 function showCard(key, title, text) { $('toast').classList.remove('on'); const f = $('found'); f.hidden = true; void f.offsetWidth; portrait(f.querySelector('canvas'), key); put(f.querySelector('b'), title); put(f.querySelector('small'), text); f.hidden = false; clearTimeout(showCard.h); showCard.h = setTimeout(() => f.hidden = true, 2600); }
 function foundOne(k) {
