@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>小橘躲在哪</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="小橘躲在哪">
+<meta name="theme-color" content="#3f5230"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head><body data-mode="load" class="wait">
+<canvas id="world" tabindex="0" aria-label="村莊場景。拖曳移動、滾輪或雙指縮放、點擊互動，方向鍵也能移動"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="says"></div>
+
+<main id="menu"><div class="card">
+  <h1 data-t>小橘躲在哪</h1>
+  <p id="intro" data-t>有人躲起來，東西也不見了。翻開樹叢、推開房子的牆，把他們找出來。</p>
+  <div id="cast"></div>
+  <div id="load"><i></i><span data-t>正在打開繪本…</span></div>
+  <div id="levels"></div>
+</div></main>
+
+<div id="hud">
+  <section id="list" class="card" aria-label="要找的朋友"></section>
+  <nav>
+    <button id="hint"><svg viewBox="0 0 24 24"><path d="M9 20h6M9 17c0-3-4-4-4-8.500a7 7 0 0 1 14 0C19 13 15 14 15 17z"/></svg><span data-t>提示</span></button>
+    <button id="tod" aria-label="切換白天、黃昏、夜晚"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.500"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></button>
+    <button id="mute" aria-label="聲音開關"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l6 5V4L8 9z"/><path class="w" d="M17 8q3 4 0 8"/><path class="x" d="M17 9l5 6M22 9l-5 6"/></svg></button>
+    <button id="home" aria-label="回到選單"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-6v-6h-4v6H4z"/></svg></button>
+  </nav>
+  <div id="floors" class="card" role="group" aria-label="大房子樓層"><b data-t>大房子</b></div>
+  <div id="zoom"><button id="zin" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button id="zout" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button></div>
+  <div id="map" class="card"><canvas width="360" height="240" aria-label="小地圖，點一下前往該處"></canvas></div>
+  <b id="clock">0:00</b>
+</div>
+<button id="found" hidden><canvas width="300" height="300"></canvas><span><b></b><small></small></span></button>
+<div id="trip" role="status" hidden><div class="card"><i></i><span></span></div></div>
+<div id="toast" role="status"></div>
+<div id="brief" role="dialog" aria-modal="true" aria-labelledby="btitle" hidden><div class="card"><h2 id="btitle" data-t>這次要找</h2><div id="bcast"></div><div class="row"><button id="go" class="go" data-t>開始找</button></div></div></div>
+<div id="win" role="dialog" aria-modal="true" aria-labelledby="wtitle" hidden><div class="card"><div id="wcast"></div><h2 id="wtitle"></h2><div id="wstars" role="img"></div><p id="wtext"></p><div class="row"><button id="next" class="go"></button><button id="again" data-t>再躲一次</button><button id="whome" data-t>回選單</button></div></div></div>
+<script src="data.js"></script><script src="data-snow.js"></script><script src="scenes.js"></script><script src="text.js"></script><script src="render.js"></script><script src="game.js"></script><script src="pwa.js"></script>
+</body></html>
