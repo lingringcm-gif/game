@@ -1,4 +1,4 @@
-/* 小橘躲在哪：玩法。座標都是場景像素（1536×1024）。 */
+/* 小橘躲貓貓：玩法。座標都是場景像素（1536×1024）。 */
 const $ = id => document.getElementById(id), { W: SW, H: SH } = DATA, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, ease = t => 1 - (1 - t) ** 3;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } } };
