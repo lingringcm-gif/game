@@ -39,7 +39,7 @@ const FLOORS = ['閣樓', '三樓', '二樓', '一樓'];
 const siteOf = p => SITES.findIndex(s => s.p === p), by = k => k.site ? k.by : k.room ? 560 : k.y, grp = k => k.site ? 's' + k.site : k.room ? 'r' : 'o';
 
 // ---------- 狀態 ----------
-let bulbs = [], props = [], drawn = [], mode = 'load', IDM, WTR, lv = 0, seed = 1, rnd = Math.random, people = [], targets = [], stars = [], hints = 0, time = 0, won = false, tod = 0, todNow = 0, doors = [0, 0, 0, 0], doorTo = [0, 0, 0, 0], spots = [0, 0, 0, 0], spotTo = [0, 0, 0, 0], SITE, T = 0, nTap = 0;
+let bulbs = [], props = [], drawn = [], mode = 'load', busy = 0, ready = false, todIn = 0, IDM, WTR, lv = 0, seed = 1, rnd = Math.random, people = [], targets = [], stars = [], hints = 0, time = 0, won = false, tod = 0, todNow = 0, doors = [0, 0, 0, 0], doorTo = [0, 0, 0, 0], spots = [0, 0, 0, 0], spotTo = [0, 0, 0, 0], SITE, T = 0, nTap = 0;
 const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const pick = a => a[rnd() * a.length | 0], any = a => a[Math.random() * a.length | 0];
 const idAt = (x, y) => x < 0 || y < 0 || x >= SW || y >= SH ? 0 : IDM[(y * 2 | 0) * 3072 + (x * 2 | 0)];
@@ -121,9 +121,9 @@ function setup(l, sd) {
 }
 
 // ---------- 鏡頭 ----------
-const world = $('world'), fx = $('fx'), g = fx.getContext('2d'); let vw = 1, vh = 1, dpr = 1, cap = 3, Z = 1, cam = { x: 0, y: 0 }, goal = null, vel = { x: 0, y: 0 }, mouse = { x: .5, y: .5, sx: 768, sy: 600, on: false }, tilt = { x: 0, y: 0 };
+const world = $('world'), fx = $('fx'), g = fx.getContext('2d'); let vw = 1, vh = 1, dpr = 1, cap = 3, fdpr = 1, Z = 1, cam = { x: 0, y: 0 }, goal = null, vel = { x: 0, y: 0 }, mouse = { x: .5, y: .5, sx: 768, sy: 600, on: false }, tilt = { x: 0, y: 0 };
 const zmin = () => Math.max(vw / (SW - 24), vh / (SH - 20)), zmax = () => Math.max(3.4, zmin() * 2);
-function size() { vw = world.clientWidth || innerWidth; vh = world.clientHeight || innerHeight; dpr = Math.min(devicePixelRatio || 1, cap); for (const c of [world, fx]) { c.width = Math.round(vw * dpr); c.height = Math.round(vh * dpr); } Z = clamp(Z, zmin(), zmax()); pads(); keep(); }
+function size() { vw = world.clientWidth || innerWidth; vh = world.clientHeight || innerHeight; dpr = Math.min(devicePixelRatio || 1, cap, LITE === 2 ? 2 : 9); fdpr = LITE ? Math.min(dpr, 2) : dpr; for (const [c, r] of [[world, dpr], [fx, fdpr]]) { const w = Math.round(vw * r), h = Math.round(vh * r); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } } Z = clamp(Z, zmin(), zmax()); pads(); keep(); }
 let pad = [0, 0]; const keep = () => { cam.x = clamp(cam.x, 12, SW - 12 - vw / Z); cam.y = clamp(cam.y, 10 - Math.min(pad[0] / Z, 262), SH - 10 - vh / Z + Math.min(pad[1] / Z, 165)); };
 function pads() { const low = e => { const r = $(e).getBoundingClientRect(); return r.width ? r : null; }, n = document.querySelector('nav').getBoundingClientRect(), l = low('list'), f = low('floors'); pad = mode === 'play' && l ? [Math.max(l.bottom, n.bottom) + 8, f && f.top > vh / 2 && f.bottom > vh - 40 ? vh - f.top + 8 : 0] : [0, 0]; } // 介面蓋住的高度：地圖可以多拉這一段，邊緣的人才看得到
 const off = () => [tilt.x, tilt.y], dep = y => y / 1050 - .5;
@@ -191,22 +191,22 @@ function tap(sx, sy) {
 }
 
 // ---------- 介面 ----------
-const sheets = []; // 兩張角色圖集：森林、聖誕
-function portrait(cv, key, round) { const c = CH[key], sheet = sheets[c.s | 0], k = cv.getContext('2d'), [x, y, w, h] = c.uv, W = cv.width, H = cv.height; k.clearRect(0, 0, W, H); if (c.item) { const s = Math.min(W * (round ? .7 : .82) / w, H * (round ? .7 : .72) / h); k.drawImage(sheet, x, y, w, h, (W - w * s) / 2, round ? (H - h * s) / 2 : H * .96 - h * s, w * s, h * s); return; } if (round) { const s = W * .98 / Math.max(w * .9, 240); k.drawImage(sheet, x, y, w, h, (W - w * s) / 2 + (key.endsWith('ju') ? -W * .04 : 0), W * .08, w * s, h * s); } else { const s = Math.min(W / w, H / h) * .96; k.drawImage(sheet, x, y, w, h, (W - w * s) / 2, H - h * s, w * s, h * s); } }
+const sheets = []; // 兩張角色圖集：森林、聖誕（手機上是縮小的）
+function portrait(cv, key, round) { const c = CH[key], sheet = sheets[c.s | 0], q = sheet.width / (c.s ? SNOW : DATA).atlas[0], k = cv.getContext('2d'), [x, y, w, h] = c.uv, W = cv.width, H = cv.height; k.clearRect(0, 0, W, H); if (c.item) { const s = Math.min(W * (round ? .7 : .82) / w, H * (round ? .7 : .72) / h); k.drawImage(sheet, x * q, y * q, w * q, h * q, (W - w * s) / 2, round ? (H - h * s) / 2 : H * .96 - h * s, w * s, h * s); return; } if (round) { const s = W * .98 / Math.max(w * .9, 240); k.drawImage(sheet, x * q, y * q, w * q, h * q, (W - w * s) / 2 + (key.endsWith('ju') ? -W * .04 : 0), W * .08, w * s, h * s); } else { const s = Math.min(W / w, H / h) * .96; k.drawImage(sheet, x * q, y * q, w * q, h * q, (W - w * s) / 2, H - h * s, w * s, h * s); } }
 const mkc = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 // 文字：用寫好的手寫字圖片排出來，真正的文字留給朗讀軟體；圖片沒載到就顯示一般字體
 const KEYS = Object.keys(TEXT.map).sort((a, b) => b.length - a.length); let inked = false;
 function put(el, text, big) {
   el.dataset.say = text; if (!inked) { el.textContent = text; return el; } el.textContent = ''; const vh = document.createElement('span'); vh.className = 'vh'; vh.textContent = text; el.append(vh);
-  const [W, H] = TEXT.size; for (let i = 0; i < text.length;) {
+  const W = TEXT.w; for (let i = 0; i < text.length;) {
     if (i) el.append('\u200b'); // 只在兩段之間可以換行
     const k = big ? '*' + text : KEYS.find(k => text.startsWith(k, i)), s = document.createElement('u'); s.setAttribute('aria-hidden', 'true');
     if (!k) { s.className = /\s/.test(text[i]) ? 'gap' : 'raw'; s.textContent = text[i++]; el.append(s); continue; }
-    const [x, y, w, h, m] = TEXT.map[k], e = v => (v / m).toFixed(4) + 'em'; s.className = 't'; s.style.cssText = `width:${e(w)};height:${e(h)};-webkit-mask-size:${e(W)} ${e(H)};mask-size:${e(W)} ${e(H)};-webkit-mask-position:${e(-x)} ${e(-y)};mask-position:${e(-x)} ${e(-y)}`; el.append(s); i += big ? text.length : k.length;
+    const [x, y, w, h, m, p] = TEXT.map[k], H = TEXT.h[p], e = v => (v / m).toFixed(4) + 'em'; s.className = 't'; s.style.cssText = `-webkit-mask-image:var(--ink${p});mask-image:var(--ink${p});width:${e(w)};height:${e(h)};-webkit-mask-size:${e(W)} ${e(H)};mask-size:${e(W)} ${e(H)};-webkit-mask-position:${e(-x)} ${e(-y)};mask-position:${e(-x)} ${e(-y)}`; el.append(s); i += big ? text.length : k.length;
   } return el;
 }
 async function loadInk() { // 先載文字圖，標題才不會閃一下別的字體
-  try { const r = await fetch('img/text.webp'); if (!r.ok) throw 0; const u = URL.createObjectURL(await r.blob()), im = new Image(); im.src = u; await im.decode(); document.documentElement.style.setProperty('--ink-img', `url(${u})`); inked = true; } catch { /* 用一般字體 */ }
+  try { const us = await Promise.all(TEXT.h.map(async (_, i) => { const r = await fetch(`img/text-${i}.webp`); if (!r.ok) throw 0; return URL.createObjectURL(await r.blob()); })), im = new Image(); im.src = us[0]; await im.decode(); us.forEach((u, i) => document.documentElement.style.setProperty('--ink' + i, `url(${u})`)); inked = true; } catch { /* 用一般字體 */ }
   document.querySelectorAll('[data-t]').forEach(e => put(e, e.textContent, e.tagName === 'H1')); document.querySelectorAll('[data-say]:not([data-t])').forEach(e => put(e, e.dataset.say)); document.body.classList.remove('wait');
 }
 let toastH; function toast(t) { const e = $('toast'); put(e, t); e.classList.add('on'); clearTimeout(toastH); toastH = setTimeout(() => e.classList.remove('on'), 2600); }
@@ -220,16 +220,16 @@ const BEST = 'seek-village-best3', done = id => ['seek-village-best3', 'seek-vil
 const ICO = ['<circle cx="12" cy="12" r="4.500"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>', '<path d="M3 18h18M6 18a6 6 0 0 1 12 0M12 5v3M4 10l2 2M20 10l-2 2"/>', '<path d="M15 3a9 9 0 1 0 6 13A8 8 0 0 1 15 3z"/>', '<path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3M12 14.500v2"/>'];
 function menu() {
   mode = 'menu'; document.body.dataset.mode = 'menu'; pads(); $('win').hidden = $('found').hidden = $('brief').hidden = true; clearSays(); setup(LEVELS.findIndex(l => SCENES[l.sc] === S), Math.random() * 1e9 | 0); buildList(); $('cast').textContent = ''; for (const [q, n] of TARGETS) { const f = document.createElement('div'), c = mkc(200, 220); portrait(c, q); f.append(c, put(document.createElement('span'), n)); $('cast').append(f); } const best = store.get(BEST, {}); const L = $('levels'); L.textContent = ''; goal = null; Z = Math.max(zmin(), 1.35); cam.x = 380; cam.y = 200; keep();
-  SCENES.forEach((s, si) => { const col = document.createElement('section'); col.append(put(document.createElement('h3'), s.name)); LEVELS.forEach((l, i) => { if (l.sc !== si) return; const b = document.createElement('button'), ok = openLv(i); b.className = 'tod' + l.tod + (ok ? '' : ' lock'); b.innerHTML = `<svg viewBox="0 0 24 24">${ICO[ok ? l.tod : 3]}</svg><span><b></b><small></small></span><i class="no"></i>`; put(b.querySelector('.no'), String(i + 1)); put(b.querySelector('b'), l.short); put(b.querySelector('small'), !ok ? '還沒開' : best[l.id] ? '最快 ' + fmt(best[l.id]) : `要找 ${l.cast[0] + l.cast[2]} 個`); b.onclick = () => { if (ok) return play(i); SFX.wood(); toast(`先過${LEVELS[i - 1].name}，這關就會打開`); }; b.setAttribute('aria-disabled', !ok); b.onmouseenter = b.onfocus = () => { if (s === S) tod = l.tod; }; col.append(b); }); L.append(col); }); snap();
+  SCENES.forEach((s, si) => { const col = document.createElement('section'); col.append(put(document.createElement('h3'), s.name)); LEVELS.forEach((l, i) => { if (l.sc !== si) return; const b = document.createElement('button'), ok = openLv(i); b.className = 'tod' + l.tod + (ok ? '' : ' lock'); b.innerHTML = `<svg viewBox="0 0 24 24">${ICO[ok ? l.tod : 3]}</svg><span><b></b><small></small></span><i class="no"></i>`; put(b.querySelector('.no'), String(i + 1)); put(b.querySelector('b'), l.short); put(b.querySelector('small'), !ok ? '還沒開' : best[l.id] ? '最快 ' + fmt(best[l.id]) : `要找 ${l.cast[0] + l.cast[2]} 個`); b.onclick = () => { if (ok) return play(i); SFX.wood(); toast(`先過${LEVELS[i - 1].name}，這關就會打開`); }; b.setAttribute('aria-disabled', !ok); if (!LITE) b.onmouseenter = b.onfocus = () => { if (s === S) tod = l.tod; }; col.append(b); }); L.append(col); }); snap();
 }
 function fresh(l) { const old = new Set(TARGETS.map(t => t[0])); let sd; for (let i = 0; i < 40; i++) { sd = Math.random() * 1e9 | 0; if (!pickCast(sd, l).some(t => old.has(t[0]))) break; } return sd; } // 盡量不跟上一局找一樣的人
 function brief() { const C = $('bcast'); C.textContent = ''; C.style.gridTemplateColumns = `repeat(${TARGETS.length},minmax(0,1fr))`; for (const [k, n] of TARGETS) { const f = document.createElement('div'), c = mkc(200, 220); portrait(c, k); f.append(c, put(document.createElement('span'), n)); C.append(f); } $('brief').hidden = false; $('go').focus({ preventScroll: true }); } // 開局先看清楚要找誰，按了才開始計時
 let trip = 0;
-async function travel(sc) { // 換場景：第一次要下載圖片
-  if (SCENES[sc] === S && IDM) return true; if (trip) return false; trip = 1; const bar = $('trip').querySelector('i'); put($('trip').querySelector('span'), `正在前往${SCENES[sc].name}…`); bar.style.transform = 'scaleX(0)'; $('trip').hidden = false; clearSays();
-  try { await loadScene(sc, p => bar.style.transform = `scaleX(${p})`); return true; } catch (e) { console.error(e); toast('圖片沒有載入成功，再按一次試試'); return false; } finally { trip = 0; $('trip').hidden = true; }
+async function travel(sc, to) { // 換場景：第一次要下載圖片
+  if (SCENES[sc] === S && ready) return true; if (trip) return false; trip = 1; const bar = $('trip').querySelector('i'); put($('trip').querySelector('span'), `正在前往${SCENES[sc].name}…`); bar.style.transform = 'scaleX(0)'; $('trip').hidden = false; clearSays();
+  try { await loadScene(sc, p => bar.style.transform = `scaleX(${p})`, to); return true; } catch (e) { console.error(e); toast('圖片沒有載入成功，再按一次試試'); return false; } finally { trip = 0; $('trip').hidden = true; }
 }
-async function play(i, sd, back) { if (!await travel(LEVELS[i].sc)) return; sd ??= fresh(i); SFX.tick(); setup(i, sd); buildList(); mode = 'play'; document.body.dataset.mode = 'play'; $('win').hidden = $('found').hidden = true; if (back) { time = back.time || 0; hints = back.hints || 0; targets.forEach((t, j) => { if (back.t?.[j]) { t.found = true; t.foundAt = -9; } }); stars.forEach((s, j) => { if (back.s?.[j]) s.found = true, s.pop = { t: 9 }; }); doorTo = back.d || doorTo; spotTo = back.p || spotTo; } refresh(); pads(); Z = zmin(); cam.x = (SW - vw / Z) / 2; cam.y = 0; keep(); glide(690, 640, vw < 760 ? 1.55 : Math.max(1.9, zmin() * 1.7), 1500); $('brief').hidden = true; if (!back) brief(); check(); world.focus({ preventScroll: true }); }
+async function play(i, sd, back) { if (!await travel(LEVELS[i].sc, LEVELS[i].tod)) return; sd ??= fresh(i); SFX.tick(); setup(i, sd); buildList(); mode = 'play'; document.body.dataset.mode = 'play'; $('win').hidden = $('found').hidden = true; if (back) { time = back.time || 0; hints = back.hints || 0; targets.forEach((t, j) => { if (back.t?.[j]) { t.found = true; t.foundAt = -9; } }); stars.forEach((s, j) => { if (back.s?.[j]) s.found = true, s.pop = { t: 9 }; }); doorTo = back.d || doorTo; spotTo = back.p || spotTo; } refresh(); pads(); Z = zmin(); cam.x = (SW - vw / Z) / 2; cam.y = 0; keep(); glide(690, 640, vw < 760 ? 1.55 : Math.max(1.9, zmin() * 1.7), 1500); $('brief').hidden = true; if (!back) brief(); check(); world.focus({ preventScroll: true }); }
 const fmt = s => `${s / 60 | 0}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function finish() {
   if (mode !== 'play') return; SFX.win(); $('found').hidden = true; const sc = time + hints * 30, l = LEVELS[lv], n = sc < l.time[0] ? 3 : sc < l.time[1] ? 2 : 1, best = store.get(BEST, {}), was = openLv(lv + 1 < 6 ? lv + 1 : 0), rec = !best[l.id] || time < best[l.id]; if (rec) { best[l.id] = Math.floor(time); store.set(BEST, best); }
@@ -271,7 +271,7 @@ new ResizeObserver(() => { if (mode !== 'load') size(); }).observe(world); // iP
 const AMB = [[1, 1, 1], [1.06, .90, .78], [.54, .54, .84]], flies = Array.from({ length: 26 }, (_, i) => ({ x: (i * 337) % SW, y: 380 + (i * 191) % 560, p: i * 1.7 }));
 let prev = 0, slow = 0, frames = 0, miniT = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (mode === 'load' || document.hidden || raw > 1) return; const dt = Math.min(raw, .05); T += dt; frames++;
+  requestAnimationFrame(frame); const raw = (now - prev) / 1000; prev = now; if (mode === 'load' || busy || document.hidden || raw > 1) return; const dt = Math.min(raw, .05); T += dt; frames++;
   slow = lerp(slow, raw, .04); if (frames > 150 && slow > .045 && cap > 1.5 && dpr > 1.5) { cap = dpr > 2 ? 2 : 1.5; slow = 0; frames = 0; size(); } // 真的很卡才降，而且不低於 1.5 倍
   if (mode === 'play' && !won && $('win').hidden && $('brief').hidden) time += dt;
   if (mode === 'menu' && !calm) { cam.x = 330 + Math.sin(T * .06) * 130; cam.y = 180 + Math.cos(T * .05) * 80; keep(); }
@@ -279,7 +279,7 @@ function frame(now) {
   else if (!drag && !pinch && (Math.abs(vel.x) + Math.abs(vel.y) > .01)) { cam.x += vel.x * dt * 1000 / Z; cam.y += vel.y * dt * 1000 / Z; const f = Math.exp(-dt * 5); vel.x *= f; vel.y *= f; keep(); }
   // 前後層位移：跟著鏡頭位置，再加一點游標
   if (!calm) { const cx = (cam.x + vw / Z / 2 - SW / 2) / SW, cy = (cam.y + vh / Z / 2 - SH / 2) / SH, k = 1 - Math.exp(-dt * 5); tilt.x = lerp(tilt.x, -cx * 34 - (mouse.x - .5) * 8, k); tilt.y = lerp(tilt.y, -cy * 16 - (mouse.y - .5) * 4, k); }
-  todNow += clamp(tod - todNow, -dt * 1.6, dt * 1.6); doors = doors.map((d, i) => d + clamp(doorTo[i] - d, -dt * 1.7, dt * 1.7));
+  if (tod !== todIn) tones(tod); todNow += clamp(todIn - todNow, -dt * 1.6, dt * 1.6); if (LITE && todNow === tod) trim(); doors = doors.map((d, i) => d + clamp(doorTo[i] - d, -dt * 1.7, dt * 1.7));
   spots = spots.map((d, i) => d + clamp(spotTo[i] - d, -dt * 1.5, dt * 1.5));
   const [mx, my] = toSc(mouse.x * vw, mouse.y * vh); mouse.sx = lerp(mouse.sx, mx, 1 - Math.exp(-dt * 12)); mouse.sy = lerp(mouse.sy, my, 1 - Math.exp(-dt * 12));
   for (const k of people) { k.sy = calm || k.c.item ? 1 : 1 + Math.sin(T * 2.2 + k.ph) * .012; k.sx = 1; if (k.spin > 0) { k.spin = Math.max(0, k.spin - dt * 1.7); k.sx = Math.cos((1 - ease(1 - k.spin)) * Math.PI * 2); if (Math.abs(k.sx) < .06) k.sx = .06; } if (k.jump > 0) { k.jump = Math.max(0, k.jump - dt * 2.4); k.hop = Math.sin(k.jump * Math.PI) * 13; } else k.hop = 0; if (!calm && !k.c.item && !k.jump && Math.random() < dt * .02) k.jump = .7; }
@@ -289,7 +289,7 @@ function frame(now) {
   overlay(dt, n); if (mode === 'play') { const c = fmt(time); if (last.c !== c) put($('clock'), last.c = c); if ((miniT += dt) > .06) { miniT = 0; drawMini(); } }
 }
 function overlay(dt, n) {
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, vw, vh); if (n > .05 && S.flies) for (const f of flies) { const [x, y] = toScr(f.x + Math.sin(T * .5 + f.p) * 26, f.y + Math.cos(T * .4 + f.p * 2) * 14, f.y), a = n * (.5 + .5 * Math.sin(T * 1.8 + f.p * 3)); if (x < 0 || y < 0 || x > vw || y > vh) continue; g.globalAlpha = a * .3; g.fillStyle = '#ffe48a'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.globalAlpha = a; g.beginPath(); g.arc(x, y, 1.8, 0, 7); g.fill(); } g.globalAlpha = 1;
+  g.setTransform(fdpr, 0, 0, fdpr, 0, 0); g.clearRect(0, 0, vw, vh); if (n > .05 && S.flies) for (const f of flies) { const [x, y] = toScr(f.x + Math.sin(T * .5 + f.p) * 26, f.y + Math.cos(T * .4 + f.p * 2) * 14, f.y), a = n * (.5 + .5 * Math.sin(T * 1.8 + f.p * 3)); if (x < 0 || y < 0 || x > vw || y > vh) continue; g.globalAlpha = a * .3; g.fillStyle = '#ffe48a'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.globalAlpha = a; g.beginPath(); g.arc(x, y, 1.8, 0, 7); g.fill(); } g.globalAlpha = 1;
   if (S.steam && !calm) for (const [i, [sx, sy]] of S.steam.entries()) for (let j = 0; j < 3; j++) { const t = (T * .16 + i * .37 + j / 3) % 1, [x, y] = toScr(sx + Math.sin(t * 5 + i * 2) * 9, sy - t * 62, 900), r = (9 + t * 20) * Z; g.globalAlpha = Math.sin(t * Math.PI) * .2; const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, '#fff'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); } g.globalAlpha = 1;
   bulbs.forEach(([bx, by0, w], i) => { const hide = w >= 0 ? doors[w] : w < -1 ? spots[-w - 2] : 0; if (hide > .15) return; const [x, y] = toScr(bx, by0, w < -1 ? 300 : 560); if (x < 0 || y < 0 || x > vw || y > vh) return; const tw = calm ? .7 : .5 + .5 * Math.sin(T * 2.6 + i * 2.1), a = tw * lerp(.55, 1, Math.min(1, todNow)); g.fillStyle = ['#ffd257', '#ff7d5c', '#a6e87f', '#86d2ff'][i % 4]; g.globalAlpha = a * lerp(.16, .34, n); g.beginPath(); g.arc(x, y, 5.5 * Z, 0, 7); g.fill(); g.globalAlpha = a; g.beginPath(); g.arc(x, y, 1.5 * Z, 0, 7); g.fill(); }); g.globalAlpha = 1;
   if (n > .05) for (const k of people) if (k.c.name === 'lantern' && (!k.room || roomOpen(k.floor)) && (!k.site || spots[k.site - 1] > .6)) { const [x, y] = toScr(k.x + (k.flip ? -1 : 1) * k.c.w * .33, k.y - k.c.h * 0.27 - k.hop, by(k)), r = 60 * Z, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, `rgba(255,196,96,${.5 * n})`); q.addColorStop(1, 'rgba(255,170,70,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); }
@@ -316,22 +316,46 @@ function fetchPack(sc) { // 下載一個場景的圖；失敗的下次重抓
   pack.blobs.catch(() => { packs[sc] = null; }); return pack;
 }
 const prefetch = sc => { if (SCENES[sc] !== S) fetchPack(sc); };
-const open1 = (blob, raw) => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: raw ? 'none' : 'premultiply' });
-async function loadScene(sc, tick) {
-  const s = SCENES[sc], pack = fetchPack(sc); pack.watch = tick; const blobs = await pack.blobs; pack.watch = null; tick(1);
-  if (sc && !sheets[0]) sheets[0] = await open1(await fetchPack(0).blobs.then(b => b[3])); // 來作客的朋友在森林那張圖集
-  const [scene, night, map, chars, front, spotImg, propImg, edge] = await Promise.all(blobs.map((b, i) => i === 3 && sheets[sc] || open1(b, i === 2))); sheets[sc] = chars;
-  { const c = mkc(3072, 2048), k = c.getContext('2d', { willReadFrequently: true }); k.drawImage(map, 0, 0); const d = k.getImageData(0, 0, 3072, 2048).data; IDM = new Uint8Array(3072 * 2048); for (let i = 0; i < IDM.length; i++) IDM[i] = d[i * 4]; WTR = new Uint8Array(SW * SH); SITE = new Uint8Array(SW * SH); for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) { const w = d[(y * 2 * 3072 + x * 2) * 4 + 1]; WTR[y * SW + x] = w > 128; if (w < 5) SITE[y * SW + x] = w; } c.width = 0; }
-  mimg = minis[sc] ??= [scene, night].map(m => { const c = mkc(360, 240), k = c.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(m, 0, 0, 360, 240); return c; });
-  if (s !== S || !SITES.length) enter(s); hover = 0; shake = null; parts = []; rings = [];
-  if (!Render.use(world, { scene, night, map, front, spots: spotImg, props: propImg, edge, chars: sheets }, BASE, s)) throw Error('webgl');
+// 省記憶體：0 電腦，1 手機和平板，2 上次被系統關掉過（圖再小一點）
+const dead = store.get('seek-alive', 0), was = store.get('seek-lite', {}), LITE = (matchMedia('(pointer: coarse)').matches ? 1 : 0) + (dead || was.until > Date.now() ? 1 : 0);
+if (dead) store.set('seek-lite', { until: Date.now() + 3 * 864e5 }); // 三天後再試一次比較清楚的版本
+const alive = () => store.set('seek-alive', document.hidden ? 0 : 1); alive(); addEventListener('visibilitychange', alive); addEventListener('pageshow', alive); addEventListener('pagehide', () => store.set('seek-alive', 0)); // 正常離開會歸零；沒歸零就是玩到一半被關掉
+const SIZE = [{}, { chars: .5, edge: .7 }, { scene: .7, night: .7, chars: .4, edge: .5, front: .7 }][LITE];
+async function open1(blob, raw, k = 1) { // 解開一張圖，k 是縮小倍率
+  const o = { colorSpaceConversion: 'none', premultiplyAlpha: raw ? 'none' : 'premultiply' }, im = await createImageBitmap(blob, o); if (k === 1) return im;
+  const c = mkc(Math.round(im.width * k), Math.round(im.height * k)), g2 = c.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(im, 0, 0, c.width, c.height); im.close?.(); return c;
+}
+const shut = im => { if (im.close) im.close(); else im.width = im.height = 0; };
+// 白天圖和夜景圖：手機上只留現在要用的。黃昏只混一點點夜景，用一半大小就好
+const held = [0, 0], needTone = t => LITE ? [t < 2 ? 1 : 0, [0, .5, 1][t]] : [1, 1]; let toning = 0;
+async function setTone(i, k, blobs) { if (held[i] === k) return; const n = ['scene', 'night'][i]; if (!k) Render.put(n); else { const im = await open1(blobs[i], false, k * (SIZE[n] || 1)); Render.put(n, im); shut(im); } held[i] = k; }
+async function tones(t) { // 換時間：先把要用的圖準備好，畫面才開始變
+  if (toning || trip || !packs[SCENES.indexOf(S)]) return; toning = 1;
+  try { const need = needTone(t), blobs = await packs[SCENES.indexOf(S)].blobs; for (const i of [0, 1]) if (held[i] < need[i]) await setTone(i, need[i], blobs); todIn = t; } catch (e) { console.error(e); tod = todIn; } finally { toning = 0; }
+}
+async function trim() { // 變完了，放掉用不到的
+  const need = needTone(todIn); if (toning || trip || (held[0] <= need[0] && held[1] <= need[1])) return; toning = 1;
+  try { const blobs = await packs[SCENES.indexOf(S)].blobs; for (const i of [0, 1]) if (held[i] > need[i]) await setTone(i, need[i], blobs); } catch (e) { console.error(e); } finally { toning = 0; }
+}
+const settle = async () => { while (toning) await new Promise(r => setTimeout(r, 30)); };
+let line = Promise.resolve(); const loadScene = (...a) => line = line.catch(() => { }).then(() => load1(...a)); // 一次只載一個
+async function load1(sc, tick, t = 0) {
+  const s = SCENES[sc], pack = fetchPack(sc); pack.watch = tick; const blobs = await pack.blobs, first = sc && !sheets[0] ? await fetchPack(0).blobs : null; pack.watch = null; tick(1); busy = 1; await settle(); ready = false; // busy：換圖時畫面先停住
+  if (!Render.begin(world, s, LITE)) throw Error('webgl'); held[0] = held[1] = 0;
+  if (first) sheets[0] = await open1(first[3], false, SIZE.chars); // 來作客的朋友在森林那張圖集
+  sheets[sc] ??= await open1(blobs[3], false, SIZE.chars); sheets.forEach((m, i) => Render.chars(i, m));
+  const map = await open1(blobs[2], true); Render.put('map', map); IDM = new Uint8Array(3072 * 2048); WTR = new Uint8Array(SW * SH); SITE = new Uint8Array(SW * SH);
+  { const c = mkc(3072, 256), k = c.getContext('2d', { willReadFrequently: true }); for (let y0 = 0; y0 < 2048; y0 += 256) { k.drawImage(map, 0, -y0); const d = k.getImageData(0, 0, 3072, 256).data, o = y0 * 3072; for (let i = 0; i < 3072 * 256; i++) IDM[o + i] = d[i * 4]; for (let y = 0; y < 128; y++) for (let x = 0; x < SW; x++) { const w = d[(y * 2 * 3072 + x * 2) * 4 + 1], j = (y0 / 2 + y) * SW + x; WTR[j] = w > 128; if (w < 5) SITE[j] = w; } } c.width = 0; } shut(map); if (s !== S || !SITES.length) enter(s); // 要先有地圖資料
+  const need = needTone(t), small = minis[sc] ??= []; for (const i of [0, 1]) { const n = ['scene', 'night'][i]; if (small[i] && !need[i]) continue; const im = await open1(blobs[i], false, (need[i] || 1) * (SIZE[n] || 1)); if (!small[i]) { const c = small[i] = mkc(360, 240), k = c.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(im, 0, 0, 360, 240); } if (need[i]) { Render.put(n, im); held[i] = need[i]; } shut(im); }
+  mimg = small; for (const [i, n] of [[4, 'front'], [5, 'spots'], [6, 'props'], [7, 'edge']]) { const im = await open1(blobs[i], false, SIZE[n]); Render.put(n, im); shut(im); }
+  hover = 0; shake = null; parts = []; rings = []; todIn = todNow = t; Render.end(BASE); ready = true; busy = 0;
 }
 Render.restored = async () => { // 場景的圖用完就放掉了，要重新解開
-  const sc = SCENES.indexOf(S), keep = [hover, shake, parts, rings]; try { await loadScene(sc, () => { }); [hover, shake, parts, rings] = keep; } catch (e) { console.error(e); }
+  const sc = SCENES.indexOf(S), keep = [hover, shake, parts, rings]; try { await loadScene(sc, () => { }, tod); [hover, shake, parts, rings] = keep; } catch (e) { console.error(e); }
 };
 async function boot(state) {
-  await loadInk(); const bar = $('load').firstElementChild, back = state?.v === 8 && LEVELS[state.lv] ? state : null;
-  try { await loadScene(back ? LEVELS[back.lv].sc : 0, p => bar.style.transform = `scaleX(${p})`); }
+  await loadInk(); const bar = $('load').firstElementChild, back = state?.v === 8 && LEVELS[state.lv] && !(dead && was.until > Date.now()) ? state : null; // 連續被關掉兩次就回首頁
+  try { await loadScene(back ? LEVELS[back.lv].sc : 0, p => bar.style.transform = `scaleX(${p})`, back ? LEVELS[back.lv].tod : 0); }
   catch (e) { console.error(e); bar.style.transform = 'none'; put($('load').lastElementChild, String(e.message) === 'webgl' ? '這個瀏覽器不支援 WebGL2，換一個試試' : '圖片沒有載入成功，請重新整理'); return; }
   size(); back ? play(back.lv, back.seed, back) : menu(); requestAnimationFrame(frame);
 }

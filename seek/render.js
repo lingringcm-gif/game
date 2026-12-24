@@ -52,11 +52,11 @@ void main(){if(uLid>0){vec2 q=toScene(vP-uLift);if(mapAt(q).r!=uLid)discard;o=ve
     gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } return { p, u };
   }
   function tex(unit, img, mode) {
-    const t = gl.createTexture(); if (T[unit]) gl.deleteTexture(T[unit]); T[unit] = t; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); const near = mode === 'near', mip = mode === 'mip';
+    const t = gl.createTexture(); if (T[unit]) gl.deleteTexture(T[unit]); T[unit] = t; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); const near = mode === 'near', mip = mode === 'mip' && !lite;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, near ? gl.NEAREST : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, near ? gl.NEAREST : mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    if (img.data) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16UI, img.w, img.h, 0, gl.RED_INTEGER, gl.UNSIGNED_SHORT, img.data); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    if (img.dot) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, img.data); else if (img.data) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16UI, img.w, img.h, 0, gl.RED_INTEGER, gl.UNSIGNED_SHORT, img.data); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     if (mip) gl.generateMipmap(gl.TEXTURE_2D);
   }
   // 燈光圖：R=光暈 G=場景發亮處 B=外牆窗戶
@@ -68,32 +68,34 @@ void main(){if(uLid>0){vec2 q=toScene(vP-uLift);if(mapAt(q).r!=uLid)discard;o=ve
     const L = D.lights; L.halo.forEach(q => halo(...q)); L.orb.forEach(q => orb(...q)); L.em.forEach(q => em(...q)); L.lit.forEach(([x, y, w, h]) => { em(x, y, w, h); halo(x, y + 10, 75, .4); }); L.win.forEach(q => em(...q, '0,0,255'));
     return c;
   }
-  let imgs, bases, D, F, lost = false, blank = true; // D = 場景設定，F = 場景資料
+  let lite = 0, up = false, D, F, lost = false, blank = true; // D = 場景設定，F = 場景資料
   function build() {
     P.scene = prog(QUAD, SCENE); P.sprite = prog(QUAD, SPRITE); P.door = prog(DOORV, DOORF); P.spot = prog(QUAD, SPOT);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    T = {}; fill(); if (imgs.chars[0]) tex(4, imgs.chars[0], 'mip'); if (imgs.chars[1]) tex(9, imgs.chars[1], 'mip'); had = imgs.chars.map(Boolean);
+    T = {}; had = [];
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
   let had = [];
-  function fill() { // 換場景只換這些；角色圖集留著
-    tex(0, imgs.map, 'near'); tex(1, lights()); tex(2, { data: bases, w: 256, h: 1 }, 'near'); tex(3, imgs.scene, 'mip');  tex(5, imgs.front, 'mip'); tex(6, imgs.night, 'mip'); tex(7, imgs.spots, 'mip'); tex(8, imgs.props, 'mip'); tex(10, imgs.edge, 'mip');
-  }
+  const UNIT = { map: 0, scene: 3, front: 5, night: 6, spots: 7, props: 8, edge: 10 }, DOT = { data: new Uint8Array([0, 0, 0, 255]), dot: true };
   return {
     restored: null, // 顯示卡內容遺失又回來時（例如手機切到別的 app），由 game.js 重新載入
-    use(canvas, images, base, scene) {
-      imgs = images; bases = base; D = scene; F = scene.data;
+    // 換場景：先 begin 放掉舊的圖，再一張一張 put，最後 end。同一時間只有一張圖是解開的，手機記憶體才夠
+    begin(canvas, scene, small) {
+      up = false; lite = small; D = scene; F = scene.data;
       if (!gl) {
         cv = canvas; gl = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }); if (!gl) return false;
         if (gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096) return false;
         cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; blank = true; }); cv.addEventListener('webglcontextrestored', () => { lost = false; this.restored?.(); });
       }
-      if (lost) return true; if (blank) { build(); blank = false; } else { fill(); [4, 9].forEach((u, i) => { if (imgs.chars[i] && !had[i]) { tex(u, imgs.chars[i], 'mip'); had[i] = true; } }); }
-      for (const k of ['scene', 'night', 'map', 'front', 'spots', 'props', 'edge']) imgs[k].close?.(); return true;
+      if (lost) return true; if (blank) { build(); blank = false; } for (const k in UNIT) tex(UNIT[k], DOT);
+      tex(1, lights()); return true;
     },
+    put(name, img) { if (!lost && !blank) tex(UNIT[name], img || DOT, name === 'map' ? 'near' : 'mip'); },
+    chars(i, img) { if (!lost && !blank && !had[i]) { tex([4, 9][i], img, 'mip'); had[i] = true; } },
+    end(base) { if (!lost && !blank) tex(2, { data: base, w: 256, h: 1 }, 'near'); up = true; },
     // s: {view:[x,y,w,h], off, ptr, amb, lit, glow, t, shake, hover, doors:[4], sprites:[…]}
     draw(s) {
-      if (lost || blank) return; gl.viewport(0, 0, cv.width, cv.height); const v = [s.view[0], s.view[1], 1 / s.view[2], 1 / s.view[3]];
+      if (lost || blank || !up) return; gl.viewport(0, 0, cv.width, cv.height); const v = [s.view[0], s.view[1], 1 / s.view[2], 1 / s.view[3]];
       const use = q => { gl.useProgram(q.p); const u = q.u; gl.uniform4fv(u.uView, v); gl.uniform1i(u.uMap, 0); gl.uniform1i(u.uLight, 1); gl.uniform1i(u.uBaseT, 2); gl.uniform2fv(u.uOff, s.off); gl.uniform2fv(u.uPtr, s.ptr); gl.uniform3fv(u.uAmb, s.amb); gl.uniform1f(u.uLit, s.lit); gl.uniform1f(u.uT, s.t); gl.uniform1f(u.uGlow, s.glow); gl.uniform1f(u.uNight, s.night); return u; };
       let u = use(P.scene); gl.uniform1i(u.uScene, 3); gl.uniform1i(u.uDark, 6); gl.uniform1i(u.uEdge, 10); gl.uniform4fv(u.uRect, s.view); gl.uniform4fv(u.uShake, s.shake); gl.uniform1i(u.uHover, s.hover); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       const batch = room => {
