@@ -191,8 +191,10 @@ function tap(sx, sy) {
 }
 
 // ---------- 介面 ----------
-const sheets = []; // 兩張角色圖集：森林、聖誕（手機上是縮小的）
-function portrait(cv, key, round) { const c = CH[key], sheet = sheets[c.s | 0], q = sheet.width / (c.s ? SNOW : DATA).atlas[0], k = cv.getContext('2d'), [x, y, w, h] = c.uv, W = cv.width, H = cv.height; k.clearRect(0, 0, W, H); if (c.item) { const s = Math.min(W * (round ? .7 : .82) / w, H * (round ? .7 : .72) / h); k.drawImage(sheet, x * q, y * q, w * q, h * q, (W - w * s) / 2, round ? (H - h * s) / 2 : H * .96 - h * s, w * s, h * s); return; } if (round) { const s = W * .98 / Math.max(w * .9, 240); k.drawImage(sheet, x * q, y * q, w * q, h * q, (W - w * s) / 2 + (key.endsWith('ju') ? -W * .04 : 0), W * .08, w * s, h * s); } else { const s = Math.min(W / w, H / h) * .96; k.drawImage(sheet, x * q, y * q, w * q, h * q, (W - w * s) / 2, H - h * s, w * s, h * s); } }
+let starPic; const sheets = []; // 兩張角色圖集：森林、聖誕（手機上是縮小的）
+const paints = new Map(), painted = (cv, f) => { for (const c of paints.keys()) if (c.away && !c.isConnected) paints.delete(c); else c.away = !c.isConnected; paints.set(cv, f); f(); }; // 小圖怎麼畫的：手機清掉畫布時照著重畫
+function portrait(cv, key, round) { painted(cv, () => face(cv, key, round)); }
+function face(cv, key, round) { const c = CH[key], sheet = sheets[c.s | 0]; if (!sheet) return; const q = sheet.width / (c.s ? SNOW : DATA).atlas[0], k = cv.getContext('2d'), [x, y, w, h] = c.uv, W = cv.width, H = cv.height; k.clearRect(0, 0, W, H); if (c.item) { const s = Math.min(W * (round ? .7 : .82) / w, H * (round ? .7 : .72) / h); k.drawImage(sheet, x * q, y * q, w * q, h * q, (W - w * s) / 2, round ? (H - h * s) / 2 : H * .96 - h * s, w * s, h * s); return; } if (round) { const s = W * .98 / Math.max(w * .9, 240); k.drawImage(sheet, x * q, y * q, w * q, h * q, (W - w * s) / 2 + (key.endsWith('ju') ? -W * .04 : 0), W * .08, w * s, h * s); } else { const s = Math.min(W / w, H / h) * .96; k.drawImage(sheet, x * q, y * q, w * q, h * q, (W - w * s) / 2, H - h * s, w * s, h * s); } }
 const mkc = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 // 文字：用寫好的手寫字圖片排出來，真正的文字留給朗讀軟體；圖片沒載到就顯示一般字體
 const KEYS = Object.keys(TEXT.map).sort((a, b) => b.length - a.length); let inked = false;
@@ -212,7 +214,7 @@ async function loadInk() { // 先載文字圖，標題才不會閃一下別的�
 let toastH; function toast(t) { const e = $('toast'); put(e, t); e.classList.add('on'); clearTimeout(toastH); toastH = setTimeout(() => e.classList.remove('on'), 2600); }
 function buildList() {
   const L = $('list'); L.textContent = ''; TARGETS.forEach(([key, name, tip], i) => { const b = document.createElement('button'), c = mkc(120, 120); portrait(c, key, true); b.append(c, put(document.createElement('span'), name)); b.onclick = () => { const t = targets[i]; if (t.found) { if (t.room) setDoor(t.floor, true); if (t.site) setSpot(t.site - 1, true); glide(t.x, t.y - 30, Math.max(Z, 2)); } else showCard(key, name, tip); }; L.append(b); });
-  const b = document.createElement('button'), c = mkc(120, 120), k = c.getContext('2d'); b.className = 'star'; k.translate(60, 64); k.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? 21 : 42; k.lineTo(Math.cos(a) * q, Math.sin(a) * q); } k.closePath(); k.lineJoin = 'round'; k.lineWidth = 9; k.strokeStyle = '#2b211a'; k.stroke(); k.fillStyle = '#ffd04f'; k.fill(); const s = document.createElement('span'); b.append(c, s); b.onclick = () => toast('星星藏在樹叢、木桶、攤位這些東西裡，會偶爾閃一下'); L.append(b);
+  const b = document.createElement('button'), c = mkc(120, 120), k = c.getContext('2d'); b.className = 'star'; painted(c, () => { k.setTransform(1, 0, 0, 1, 60, 64); k.clearRect(-60, -64, 120, 120); k.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? 21 : 42; k.lineTo(Math.cos(a) * q, Math.sin(a) * q); } k.closePath(); k.lineJoin = 'round'; k.lineWidth = 9; k.strokeStyle = '#2b211a'; k.stroke(); k.fillStyle = '#ffd04f'; k.fill(); }); starPic = c; const s = document.createElement('span'); b.append(c, s); b.onclick = () => toast('星星藏在樹叢、木桶、攤位這些東西裡，會偶爾閃一下'); L.append(b);
   const F = $('floors'); if (F.children.length < 2) FLOORS.forEach((n, i) => { const b = document.createElement('button'); put(b, n); b.onclick = () => { const o = !doorTo[i]; setDoor(i, o); if (o) glide(790, [205, 300, 400, 505][i], Math.max(Z, Math.min(2.6, vw / 280)), 600); }; F.append(b); });
 }
 function refresh() { [...$('list').children].forEach((b, i) => { if (i < TARGETS.length) { b.classList.toggle('ok', !!targets[i]?.found); b.setAttribute('aria-label', TARGETS[i][1] + (targets[i]?.found ? '，找到了' : '，還沒找到')); } else { const n = stars.filter(s => s.found).length; put(b.lastChild, `${n} / ${stars.length}`); b.classList.toggle('ok', n === stars.length); } }); [...$('floors').querySelectorAll('button')].forEach((b, i) => { b.classList.toggle('on', !!doorTo[i]); b.setAttribute('aria-pressed', !!doorTo[i]); }); $('hint').disabled = won; }
@@ -320,10 +322,12 @@ const prefetch = sc => { if (SCENES[sc] !== S) fetchPack(sc); };
 const dead = store.get('seek-alive', 0), was = store.get('seek-lite', {}), LITE = (matchMedia('(pointer: coarse)').matches ? 1 : 0) + (dead || was.until > Date.now() ? 1 : 0);
 if (dead) store.set('seek-lite', { until: Date.now() + 3 * 864e5 }); // 三天後再試一次比較清楚的版本
 const alive = () => store.set('seek-alive', document.hidden ? 0 : 1); alive(); addEventListener('visibilitychange', alive); addEventListener('pageshow', alive); addEventListener('pagehide', () => store.set('seek-alive', 0)); // 正常離開會歸零；沒歸零就是玩到一半被關掉
+const nap = ms => new Promise(r => setTimeout(r, ms)), peek = mkc(16, 16).getContext('2d', { willReadFrequently: true });
+const empty = im => { try { peek.clearRect(0, 0, 16, 16); peek.drawImage(im, 0, 0, 16, 16); return !peek.getImageData(0, 0, 16, 16).data.some(v => v); } catch { return true; } }; // 整張都是空的＝被手機清掉了
 const SIZE = [{}, { chars: .5, edge: .7 }, { scene: .7, night: .7, chars: .4, edge: .5, front: .7 }][LITE];
 async function open1(blob, raw, k = 1) { // 解開一張圖，k 是縮小倍率
   const o = { colorSpaceConversion: 'none', premultiplyAlpha: raw ? 'none' : 'premultiply' }, im = await createImageBitmap(blob, o); if (k === 1) return im;
-  const c = mkc(Math.round(im.width * k), Math.round(im.height * k)), g2 = c.getContext('2d'); g2.imageSmoothingQuality = 'high'; g2.drawImage(im, 0, 0, c.width, c.height); im.close?.(); return c;
+  const c = mkc(Math.round(im.width * k), Math.round(im.height * k)), g2 = c.getContext('2d'); g2.imageSmoothingQuality = 'high'; for (let n = 0; n < 8; n++) { g2.drawImage(im, 0, 0, c.width, c.height); if (raw || !empty(c)) break; await nap(250); } im.close?.(); return c;
 }
 const shut = im => { if (im.close) im.close(); else im.width = im.height = 0; };
 // 白天圖和夜景圖：手機上只留現在要用的。黃昏只混一點點夜景，用一半大小就好
@@ -350,9 +354,22 @@ async function load1(sc, tick, t = 0) {
   mimg = small; for (const [i, n] of [[4, 'front'], [5, 'spots'], [6, 'props'], [7, 'edge']]) { const im = await open1(blobs[i], false, SIZE[n]); Render.put(n, im); shut(im); }
   hover = 0; shake = null; parts = []; rings = []; todIn = todNow = t; Render.end(BASE); ready = true; busy = 0;
 }
-Render.restored = async () => { // 場景的圖用完就放掉了，要重新解開
-  const sc = SCENES.indexOf(S), keep = [hover, shake, parts, rings]; try { await loadScene(sc, () => { }, tod); [hover, shake, parts, rings] = keep; } catch (e) { console.error(e); }
+// 手機會趁切到別的 app 時清掉圖像記憶體：場景、角色圖集、頭像都要重來
+const repaint = () => paints.forEach(f => f());
+function restart() { // 救不回來就重新整理，會接著原本那局玩；一分鐘內只試一次
+  if (window.claude || Date.now() - store.get('seek-restart', 0) < 6e4) return; store.set('seek-restart', Date.now()); snap(); location.reload();
+}
+Render.restored = async () => {
+  const sc = SCENES.indexOf(S), keep = [hover, shake, parts, rings]; sheets.length = minis.length = 0;
+  try { await loadScene(sc, () => { }, tod); [hover, shake, parts, rings] = keep; repaint(); } catch (e) { console.error(e); restart(); }
 };
+let heals = 0;
+async function heal() { // 只有 2D 畫布被清掉、場景還在的情況
+  if (heals || busy || mode === 'load' || document.hidden || !starPic || !empty(starPic)) return; heals = 1; await nap(400); // 等一下，場景多半也會跟著重來
+  try { if (!busy && !Render.gone()) { sheets.length = minis.length = 0; await loadScene(SCENES.indexOf(S), () => { }, tod); } await line; repaint(); if (empty(starPic)) { await nap(600); repaint(); if (empty(starPic)) restart(); } } catch (e) { console.error(e); restart(); } finally { heals = 0; }
+}
+setInterval(heal, 2000); for (const e of ['visibilitychange', 'pageshow']) addEventListener(e, () => setTimeout(heal, 300));
+let goneFor = 0; setInterval(() => { goneFor = !document.hidden && mode !== 'load' && Render.gone() ? goneFor + 1 : 0; if (goneFor > 5) { goneFor = 0; restart(); } }, 1000); // 場景一直沒回來
 async function boot(state) {
   await loadInk(); const bar = $('load').firstElementChild, back = state?.v === 8 && LEVELS[state.lv] && !(dead && was.until > Date.now()) ? state : null; // 連續被關掉兩次就回首頁
   try { await loadScene(back ? LEVELS[back.lv].sc : 0, p => bar.style.transform = `scaleX(${p})`, back ? LEVELS[back.lv].tod : 0); }

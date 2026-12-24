@@ -91,7 +91,8 @@ void main(){if(uLid>0){vec2 q=toScene(vP-uLift);if(mapAt(q).r!=uLid)discard;o=ve
       tex(1, lights()); return true;
     },
     put(name, img) { if (!lost && !blank) tex(UNIT[name], img || DOT, name === 'map' ? 'near' : 'mip'); },
-    chars(i, img) { if (!lost && !blank && !had[i]) { tex([4, 9][i], img, 'mip'); had[i] = true; } },
+    gone: () => lost,
+    chars(i, img) { if (!lost && !blank && had[i] !== img) { tex([4, 9][i], img, 'mip'); had[i] = img; } },
     end(base) { if (!lost && !blank) tex(2, { data: base, w: 256, h: 1 }, 'near'); up = true; },
     // s: {view:[x,y,w,h], off, ptr, amb, lit, glow, t, shake, hover, doors:[4], sprites:[…]}
     draw(s) {
